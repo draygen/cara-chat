@@ -1,0 +1,449 @@
+using System.Text.Json;
+using CaraChat;
+using CaraChat.Markdown;
+using CaraChat.Mvvm;
+using CaraChat.Shell;
+
+static void Assert(bool condition, string message)
+{
+    if (!condition)
+    {
+        throw new InvalidOperationException(message);
+    }
+}
+
+// ── conversation session ──────────────────────────────────────────────────────
+
+var session = new ConversationSession();
+var originalSessionId = session.SessionId;
+Assert(!string.IsNullOrWhiteSpace(originalSessionId), "A chat session must have an id.");
+
+session.AcceptThread("server-thread-a");
+Assert(session.CurrentThreadId == "server-thread-a", "The active server thread was not retained.");
+
+session.BeginNewChat();
+Assert(session.CurrentThreadId is null, "New Chat must clear the active server thread.");
+Assert(session.SessionId != originalSessionId, "New Chat must rotate the fallback session id.");
+
+var secondSessionId = session.SessionId;
+session.BeginNewChat();
+Assert(session.SessionId != secondSessionId, "Every New Chat must get a fresh session id.");
+
+// ── selected-object context ───────────────────────────────────────────────────
+
+var jobFocus = FocusContext.ForJob(612, "Acme", "Senior Technical Account Manager");
+Assert(jobFocus is not null, "A positive job id must produce a focus.");
+Assert(jobFocus!.IsValid, "A job focus built from a real id must be valid.");
+Assert(jobFocus.Kind == "job" && jobFocus.Id == "612", "Focus must address the job by its id.");
+Assert(jobFocus.ChipText == "Acme — Senior Technical Account Manager",
+    "The chip must name the object the user is looking at.");
+
+Assert(FocusContext.ForJob(0, "Acme", "Anything") is null,
+    "A job id of zero names nothing and must not become a focus.");
+Assert(FocusContext.ForSource("", "Anything") is null,
+    "An empty source key must not become a focus.");
+
+// The label is for the user, not for the model: only kind and id are serialized,
+// so a hostile job title cannot ride into the prompt as trusted context.
+var wire = JsonSerializer.Serialize(jobFocus.ToRequestPayload());
+Assert(wire.Contains("\"kind\":\"job\""), $"Focus payload must carry its kind. Got {wire}");
+Assert(wire.Contains("\"id\":\"612\""), $"Focus payload must carry its id. Got {wire}");
+Assert(!wire.Contains("Acme"), $"Focus payload must never carry the rendered label. Got {wire}");
+Assert(!wire.Contains("Technical"), $"Focus payload must never carry the rendered label. Got {wire}");
+
+var forgedFocus = new FocusContext("shell_command", "rm -rf", "nope");
+Assert(!forgedFocus.IsValid, "Focus kinds outside the closed set must be refused.");
+
+// ── shell navigation ──────────────────────────────────────────────────────────
+
+var shell = new ShellViewModel();
+Assert(shell.ActiveWorkspace == WorkspaceId.Chat,
+    "The shell must open on Chat so the conversation is never buried behind navigation.");
+Assert(shell.IsChatFullWidth, "Chat must own the whole window when it is the active workspace.");
+
+var jobsItem = shell.NavItems.Single(item => item.Id == WorkspaceId.Jobs);
+shell.SelectWorkspaceCommand.Execute(jobsItem);
+Assert(shell.ActiveWorkspace == (jobsItem.IsAvailable ? WorkspaceId.Jobs : WorkspaceId.Chat),
+    "Selecting a workspace that does not exist yet must not move the shell off Chat.");
+
+var chatItem = shell.NavItems.Single(item => item.Id == WorkspaceId.Chat);
+Assert(chatItem.IsAvailable, "Chat must always be reachable.");
+shell.SelectWorkspaceCommand.Execute(chatItem);
+Assert(shell.ActiveWorkspace == WorkspaceId.Chat, "Chat must be selectable.");
+
+Assert(shell.NavItems.Select(item => item.AutomationId).Distinct().Count() == shell.NavItems.Count,
+    "Every navigation row needs its own automation id.");
+
+int workspaceChanges = 0;
+shell.WorkspaceChanged += (_, _) => workspaceChanges++;
+shell.ActiveWorkspace = WorkspaceId.Chat;
+Assert(workspaceChanges == 0, "Re-selecting the active workspace must not churn the layout.");
+
+// ── focus lifecycle on the shell ──────────────────────────────────────────────
+
+Assert(!shell.HasFocus, "Nothing is selected before a workspace publishes a selection.");
+shell.SetFocus(jobFocus);
+Assert(shell.HasFocus && shell.FocusChipText == jobFocus.ChipText,
+    "A published selection must reach the chip.");
+shell.SetFocus(forgedFocus);
+Assert(!shell.HasFocus, "An invalid focus must clear the selection rather than be passed on.");
+shell.SetFocus(jobFocus);
+shell.ClearFocusCommand.Execute(null);
+Assert(!shell.HasFocus, "The user must be able to stop Cara looking at the selected object.");
+
+// ── dock sizing ───────────────────────────────────────────────────────────────
+
+Assert(ShellSettings.Clamp(10) == ShellSettings.MinDockWidth,
+    "Cara's panel must not be shrunk into uselessness.");
+Assert(ShellSettings.Clamp(100000) == ShellSettings.MaxDockWidth,
+    "Cara's panel must not be dragged over the whole window.");
+shell.DockWidth = 5;
+Assert(shell.DockWidth == ShellSettings.MinDockWidth, "Dock width must be clamped on assignment.");
+
+shell.ActiveWorkspace = WorkspaceId.Chat;
+shell.IsDockOpen = false;
+Assert(!shell.IsDockOpen, "The dock must be closable.");
+shell.ToggleDock();
+Assert(shell.IsDockOpen, "Toggling a closed dock must open it.");
+
+// ── async load states ─────────────────────────────────────────────────────────
+
+var load = new AsyncLoad<List<string>>();
+Assert(load.State == LoadState.Idle, "Nothing is loading before anything is asked for.");
+
+await load.LoadAsync(_ => Task.FromResult(new List<string> { "a" }));
+Assert(load.IsReady && load.Value!.Count == 1, "A result with rows is Ready.");
+
+await load.LoadAsync(_ => Task.FromResult(new List<string>()));
+Assert(load.IsEmpty, "A result with no rows is Empty, not Ready.");
+
+await load.LoadAsync(_ => Task.FromException<List<string>>(new HttpRequestException("backend is down")));
+Assert(load.HasError, "A failed fetch is an Error state.");
+Assert(load.Error == "backend is down", "The server's own message is what the user should see.");
+
+load.Reset();
+Assert(load.State == LoadState.Idle && load.Value is null, "Reset clears both value and state.");
+
+// A slow first load must not overwrite a fast second one — this is what makes
+// switching workspaces quickly safe.
+var slow = new AsyncLoad<List<string>>();
+var gate = new TaskCompletionSource();
+var stale = slow.LoadAsync(async _ =>
+{
+    await gate.Task;
+    return new List<string> { "stale" };
+});
+await slow.LoadAsync(_ => Task.FromResult(new List<string> { "fresh" }));
+gate.SetResult();
+await stale;
+Assert(slow.Value!.Single() == "fresh", "A superseded load must not clobber the newer result.");
+
+// ── async command re-entrancy ─────────────────────────────────────────────────
+
+int runs = 0;
+var release = new TaskCompletionSource();
+var command = new AsyncRelayCommand(async () => { runs++; await release.Task; });
+var first = command.ExecuteAsync(null);
+Assert(command.IsRunning, "A running command must report itself busy.");
+Assert(!command.CanExecute(null), "A running command must refuse to start again.");
+await command.ExecuteAsync(null);
+Assert(runs == 1, "A deterministic action must not run twice because a button was clicked twice.");
+release.SetResult();
+await first;
+Assert(!command.IsRunning, "A finished command must clear its busy state.");
+
+// ── a failing command must cost the command, not the process ─────────────────
+
+var boom = new AsyncRelayCommand(() => Task.FromException(new InvalidOperationException("nope")));
+Exception? faulted = null;
+boom.Faulted += (_, ex) => faulted = ex;
+boom.Execute(null);                      // ICommand's async void entry point
+await Task.Delay(50);
+Assert(faulted is not null, "A command that throws must report, not crash the process.");
+Assert(boom.LastError == "nope", "The failure message must be available to a view.");
+Assert(!boom.IsRunning, "A faulted command must clear its busy state.");
+
+// Cancelling a command that has already finished is a no-op, not a crash.
+var settled = new AsyncRelayCommand(() => Task.CompletedTask);
+await settled.ExecuteAsync(null);
+settled.Cancel();
+
+// ── the dock drives the layout wherever it is changed from ───────────────────
+
+var dockShell = new ShellViewModel();
+int dockChanges = 0;
+dockShell.PropertyChanged += (_, e) =>
+{
+    if (e.PropertyName == nameof(ShellViewModel.IsDockOpen)) dockChanges++;
+};
+dockShell.ToggleDock();
+Assert(dockChanges == 1, "Toggling the dock must notify, so the shell can re-lay out.");
+dockShell.IsDockOpen = dockShell.IsDockOpen;
+Assert(dockChanges == 1, "Setting the dock to what it already is must not churn layout.");
+
+// ── markdown: formatting a reply must never change what it says ──────────────
+
+static string Plain(IReadOnlyList<MarkdownBlock> blocks)
+    => string.Join("\n", blocks.Select(b => b.PlainText));
+
+var bold = MarkdownParser.Parse("**launchdarkly** pays well");
+Assert(bold.Count == 1 && bold[0].Kind == BlockKind.Paragraph, "One line is one paragraph.");
+Assert(bold[0].Spans[0].Bold && bold[0].Spans[0].Text == "launchdarkly",
+    "**text** must become bold text, not literal asterisks.");
+Assert(!Plain(bold).Contains('*'), "No asterisk may survive into the rendered text.");
+Assert(Plain(bold) == "launchdarkly pays well", "Formatting must not change the words.");
+
+var italic = MarkdownParser.Parse("that is *really* good");
+Assert(italic[0].Spans.Any(s => s.Italic && s.Text == "really"), "*text* must become italic.");
+
+var code = MarkdownParser.Parse("run `careeragent doctor` first");
+Assert(code[0].Spans.Any(s => s.Code && s.Text == "careeragent doctor"), "Backticks mark code.");
+
+var heading = MarkdownParser.Parse("## Strongest matches");
+Assert(heading[0].Kind == BlockKind.Heading && heading[0].Level == 2, "## is a level-2 heading.");
+Assert(heading[0].PlainText == "Strongest matches", "The hashes are not part of the heading.");
+Assert(MarkdownParser.Parse("#hashtag")[0].Kind == BlockKind.Paragraph,
+    "A hash with no space is not a heading.");
+
+var bullets = MarkdownParser.Parse("- one\n- two\n  - nested");
+Assert(bullets.Count == 3 && bullets.All(b => b.Kind == BlockKind.Bullet), "Three bullets.");
+Assert(bullets[2].Indent == 1, "An indented bullet nests.");
+Assert(bullets[0].PlainText == "one", "The dash is not part of the item.");
+
+var numbered = MarkdownParser.Parse("1. first\n2. second");
+Assert(numbered.All(b => b.Kind == BlockKind.Numbered), "A numbered list is numbered.");
+Assert(numbered[1].Marker == "2." && numbered[1].PlainText == "second", "Markers are kept.");
+
+var paragraphs = MarkdownParser.Parse("one line\nsame paragraph\n\nsecond paragraph");
+Assert(paragraphs.Count == 2, "A blank line starts a new paragraph.");
+Assert(paragraphs[0].PlainText == "one line same paragraph", "Wrapped lines join.");
+
+// Replies stream in a few characters at a time, so the parser sees far more
+// half-finished markup than finished markup.
+var partial = MarkdownParser.Parse("**launchd");
+Assert(partial[0].PlainText == "**launchd",
+    "An unclosed delimiter is literal text, not a switch that eats the rest.");
+var partialItalic = MarkdownParser.Parse("a * b");
+Assert(partialItalic[0].PlainText == "a * b", "A lone asterisk stays an asterisk.");
+
+Assert(MarkdownParser.Parse("snake_case_name")[0].PlainText == "snake_case_name",
+    "Underscores inside a word are not emphasis.");
+
+var mixed = MarkdownParser.Parse("**gleanwork — Resident Solutions Architect**: solid ($170k–$240k)");
+Assert(!Plain(mixed).Contains('*'), "Asterisks must not leak through a real reply line.");
+Assert(Plain(mixed).Contains("$170k–$240k"), "Money is left exactly as written.");
+
+Assert(MarkdownParser.Parse("").Count == 0, "Empty input renders nothing.");
+Assert(MarkdownParser.Parse(null).Count == 0, "Null input renders nothing.");
+
+var fenced = MarkdownParser.Parse("text\n```\nnot **bold** here\n```\nafter");
+Assert(fenced.Any(b => b.Kind == BlockKind.Code), "A fence makes a code block.");
+Assert(fenced.First(b => b.Kind == BlockKind.Code).PlainText.Contains("**bold**"),
+    "Code is verbatim — emphasis is not parsed inside it.");
+
+// ── text size ────────────────────────────────────────────────────────────────
+
+ChatTypography.Scale = ChatTypography.DefaultScale;
+var baseBody = ChatTypography.Body;
+ChatTypography.Scale += ChatTypography.Step;
+Assert(ChatTypography.Body > baseBody, "Scaling up must make the body text bigger.");
+Assert(ChatTypography.Heading(1) > ChatTypography.Body, "A heading outranks body text.");
+ChatTypography.Scale = 99;
+Assert(ChatTypography.Scale == ChatTypography.MaxScale, "Scale is clamped at the top.");
+ChatTypography.Scale = 0;
+Assert(ChatTypography.Scale == ChatTypography.MinScale, "Scale is clamped at the bottom.");
+
+int scaleEvents = 0;
+ChatTypography.ScaleChanged += (_, _) => scaleEvents++;
+ChatTypography.Scale = ChatTypography.DefaultScale;
+Assert(scaleEvents == 1, "A change notifies once so open messages re-render.");
+ChatTypography.Scale = ChatTypography.DefaultScale;
+Assert(scaleEvents == 1, "Setting the same scale must not churn every message.");
+
+// ── job detail & workspace domain models ─────────────────────────────────────
+
+var sampleJob = new CareerJob
+{
+    JobId = 42,
+    Company = "Cloudflare",
+    Title = "Solutions Engineer",
+    Score = 0.88,
+    Remote = true,
+    State = "scored",
+    Band = "strong",
+};
+Assert(sampleJob.JobId == 42, "CareerJob JobId must match.");
+Assert(sampleJob.Detail.Contains("88%"), "CareerJob Detail must include score percentage.");
+Assert(sampleJob.Detail.Contains("Remote"), "CareerJob Detail must indicate Remote.");
+
+var detailResult = new JobDetailResult
+{
+    Job = sampleJob,
+    Seniority = "Senior",
+    Compensation = "$160k - $200k",
+    RequiredSkills = new[] { "Python", "C#" },
+};
+Assert(detailResult.Job.Company == "Cloudflare", "JobDetailResult must wrap Job.");
+Assert(detailResult.RequiredSkills.Count == 2, "RequiredSkills must be accessible.");
+
+var gap = new EvidenceGap
+{
+    Requirement = "Kubernetes",
+    EvidenceStatus = "NO_EVIDENCE_ON_RECORD",
+    AffectedJobs = 5,
+};
+Assert(gap.AutomationName.Contains("Kubernetes"), "EvidenceGap AutomationName must name requirement.");
+
+var claim = new EvidenceClaim
+{
+    Id = 1,
+    Text = "Built microservices in C#",
+    Status = "VERIFIED",
+};
+Assert(claim.AutomationName.Contains("Built microservices"), "EvidenceClaim AutomationName must name text.");
+
+// ── Google Drive backup panel ────────────────────────────────────────────────
+//
+// The panel has to be legible in the states that matter, and the state that
+// matters most is "we have never actually managed a backup" — which must not
+// look like "everything is fine".
+
+var neverBackedUp = new BackupStatus
+{
+    Enabled = true,
+    Supported = true,
+    Authorized = false,
+    Cadence = "daily",
+    TaskName = "backup_drive",
+    RetentionDaily = 30,
+    RetentionMonthly = 12,
+};
+Assert(!neverBackedUp.IsHealthy, "An unauthorized backup must never read as healthy.");
+Assert(neverBackedUp.AuthorizationText == "Not authorized",
+    "An unauthorized backup must say so plainly.");
+Assert(neverBackedUp.LastSuccessText == "No verified backup yet",
+    $"A backup that never ran must say so. Got {neverBackedUp.LastSuccessText}");
+Assert(neverBackedUp.LastAttemptText == "Never attempted",
+    "A backup never attempted must say so rather than showing an empty field.");
+Assert(neverBackedUp.RetentionText == "30 daily, 12 monthly",
+    $"Retention must be stated in the panel. Got {neverBackedUp.RetentionText}");
+
+var healthy = new BackupStatus
+{
+    Enabled = true,
+    Supported = true,
+    Authorized = true,
+    Cadence = "daily",
+    FolderName = "Career Agent Backups",
+    RetentionDaily = 30,
+    RetentionMonthly = 12,
+    LastSuccess = new BackupRunSummary
+    {
+        Filename = "career_backup_20260819T211500Z.tar.gz",
+        Status = "ok",
+        StartedAt = "2026-08-19T21:15:00+00:00",
+        FinishedAt = "2026-08-19T21:15:04+00:00",
+        VerifiedAt = "2026-08-19T21:15:04+00:00",
+        ArchiveBytes = 6_012_928,
+        FileCount = 46,
+    },
+    LastAttempt = new BackupRunSummary
+    {
+        Filename = "career_backup_20260819T211500Z.tar.gz",
+        Status = "ok",
+        StartedAt = "2026-08-19T21:15:00+00:00",
+    },
+};
+Assert(healthy.IsHealthy, "A verified backup with no failed attempt since must read as healthy.");
+Assert(healthy.LastSuccess!.SizeText == "5.7 MB",
+    $"Backup size must be human readable. Got {healthy.LastSuccess.SizeText}");
+Assert(healthy.BackupNameText == "career_backup_20260819T211500Z.tar.gz",
+    "The panel must name the backup file.");
+Assert(healthy.ActivityText == "Idle", "An idle backup must not claim to be running.");
+
+// A verified backup exists, but last night's run failed. That is not healthy,
+// and the panel must not let the old success paper over it.
+var succeededThenFailed = new BackupStatus
+{
+    Enabled = true,
+    Supported = true,
+    Authorized = true,
+    LastError = "DriveError: upload failed",
+    LastSuccess = healthy.LastSuccess,
+    LastAttempt = new BackupRunSummary
+    {
+        Status = "error",
+        StartedAt = "2026-08-20T21:15:00+00:00",
+        Error = "DriveError: upload failed",
+    },
+};
+Assert(!succeededThenFailed.IsHealthy,
+    "A failed most-recent attempt must not be hidden by an older success.");
+Assert(succeededThenFailed.HasError, "A last error must be surfaced.");
+
+var running = new BackupStatus { Enabled = true, Supported = true, Authorized = true, Running = true };
+Assert(running.ActivityText == "Backing up now…", "A running backup must say it is running.");
+
+var disabled = new BackupStatus { Enabled = false };
+Assert(disabled.AuthorizationText == "Backups disabled",
+    "A disabled backup must be distinguishable from an unauthorized one.");
+
+// ── application lifecycle ─────────────────────────────────────────────────────
+//
+// The panel must never make "Cara opened a page for you" look like "you
+// applied", and must never make the user's own recollection look like the
+// employer's acknowledgement. Those are the two ways this display could lie.
+
+var notApplied = new JobDetailResult { Job = new CareerJob { JobId = 1 }, ApplicationStatus = "" };
+Assert(notApplied.ApplicationSummary == "",
+    "A job with no application must show nothing rather than an empty status chip.");
+
+var started = new JobDetailResult
+{
+    Job = new CareerJob { JobId = 1 },
+    ApplicationStatus = "APPLY_STARTED",
+};
+Assert(started.ApplicationSummary == "Application started — not submitted yet",
+    $"Pressing Apply must not read as having applied. Got {started.ApplicationSummary}");
+Assert(!started.ApplicationSummary.StartsWith("Applied"),
+    "APPLY_STARTED must never render as 'Applied'.");
+
+var userSaid = new JobDetailResult
+{
+    Job = new CareerJob { JobId = 1 },
+    ApplicationStatus = "APPLIED_UNCONFIRMED",
+    ConfirmationSource = "USER_CONFIRMED",
+};
+Assert(userSaid.ApplicationSummary == "Applied (your record — no employer confirmation yet)",
+    $"A user-recorded application must say whose record it is. Got {userSaid.ApplicationSummary}");
+
+var employerSaid = new JobDetailResult
+{
+    Job = new CareerJob { JobId = 1 },
+    ApplicationStatus = "APPLIED",
+    ConfirmationSource = "GMAIL_CONFIRMED",
+};
+Assert(employerSaid.ApplicationSummary == "Applied — confirmed by the employer",
+    $"An employer-confirmed application must say so. Got {employerSaid.ApplicationSummary}");
+Assert(employerSaid.ApplicationSummary != userSaid.ApplicationSummary,
+    "Employer confirmation and the user's own record must not render identically.");
+
+// The Apply result carries the employer's URL and, explicitly, no claim of
+// submission. The desktop client reads SubmittedByAgent to keep that honest.
+var applyResult = new StartApplicationResult
+{
+    Ok = true, JobId = 1,
+    ApplyUrl = "https://boards.greenhouse.io/samsara/jobs/REQ-4471",
+    Status = "APPLY_STARTED",
+    Note = "Opening the application page is not an application.",
+    SubmittedByAgent = false,
+};
+Assert(!applyResult.SubmittedByAgent, "Cara must never report having submitted an application.");
+Assert(applyResult.Status == "APPLY_STARTED", "Apply records an intention, not a submission.");
+
+var noUrl = new StartApplicationResult { Ok = true, JobId = 2, ApplyUrl = "", Note = "No URL on file." };
+Assert(string.IsNullOrWhiteSpace(noUrl.ApplyUrl),
+    "A job with no application URL must be distinguishable so the UI can say so.");
+
+Console.WriteLine("CaraChat shell + conversation regressions passed.");
+

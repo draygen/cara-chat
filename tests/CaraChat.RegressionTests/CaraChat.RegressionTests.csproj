@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.testcs" />
+    <!-- Linked rather than referenced: the client itself is a WinUI 3 Windows
+         app, and these are the parts of it that are plain .NET and therefore
+         testable without a display. -->
+    <Compile Include="..\..\ConversationSession.cs" Link="ConversationSession.cs" />
+    <Compile Include="..\..\Models.cs" Link="Models.cs" />
+    <Compile Include="..\..\Mvvm\ObservableObject.cs" Link="Mvvm\ObservableObject.cs" />
+
+    <Compile Include="..\..\Mvvm\RelayCommand.cs" Link="Mvvm\RelayCommand.cs" />
+    <Compile Include="..\..\Mvvm\AsyncLoad.cs" Link="Mvvm\AsyncLoad.cs" />
+    <Compile Include="..\..\Shell\FocusContext.cs" Link="Shell\FocusContext.cs" />
+    <Compile Include="..\..\Shell\Workspaces.cs" Link="Shell\Workspaces.cs" />
+    <Compile Include="..\..\Shell\ShellSettings.cs" Link="Shell\ShellSettings.cs" />
+    <Compile Include="..\..\Shell\ShellViewModel.cs" Link="Shell\ShellViewModel.cs" />
+    <Compile Include="..\..\Markdown\MarkdownModel.cs" Link="Markdown\MarkdownModel.cs" />
+    <Compile Include="..\..\Markdown\MarkdownParser.cs" Link="Markdown\MarkdownParser.cs" />
+    <Compile Include="..\..\Markdown\ChatTypography.cs" Link="Markdown\ChatTypography.cs" />
+  </ItemGroup>
+</Project>

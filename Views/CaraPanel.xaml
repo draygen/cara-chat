@@ -1,0 +1,399 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="CaraChat.Views.CaraPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CaraChat"
+    xmlns:animation="using:Microsoft.UI.Xaml.Media.Animation"
+    xmlns:md="using:CaraChat.Markdown"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="mc">
+
+    <!-- The chat experience, moved out of MainWindow unchanged. Every
+         AutomationProperties.AutomationId below is load-bearing: the semantic UI
+         automation harness addresses these controls by name, and the whole point
+         of extracting this panel without touching its behaviour is that the
+         existing regression run still passes against the new shell. -->
+
+    <UserControl.Resources>
+        <local:RoleToAlignmentConverter x:Key="AlignConv"/>
+        <local:RoleToBrushConverter x:Key="BubbleConv"/>
+        <local:RoleToTextBrushConverter x:Key="TextConv"/>
+    </UserControl.Resources>
+
+    <Grid x:Name="PanelRoot" AutomationProperties.AutomationId="CaraPanel">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="PanelWidthStates">
+                <!-- Docked beside a workspace there is no room for two columns of
+                     chrome, so the conversation list yields first. It is reachable
+                     again the moment Chat is the active workspace. -->
+                <VisualState x:Name="NarrowPanel">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ConversationsPane.Visibility" Value="Collapsed"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WidePanel">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="900"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ConversationsPane.Visibility" Value="Visible"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Conversations -->
+        <Grid x:Name="ConversationsPane" Grid.Column="0" Width="248"
+              Background="{StaticResource Sidebar}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- The button is named once, on the button. Leaving its label to
+                 speak for it put the same words on two elements — so neither the
+                 button nor the conversation title could be addressed unambiguously,
+                 and a screen reader read the label twice over. -->
+            <Button Grid.Row="0" x:Name="NewChatButton" Margin="12,12,12,10"
+                    AutomationProperties.AutomationId="NewChatButton"
+                    AutomationProperties.Name="New chat"
+                    HorizontalAlignment="Stretch" Click="NewChat_Click"
+                    Style="{StaticResource AccentPillButton}">
+                <StackPanel Orientation="Horizontal" Spacing="9" HorizontalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw">
+                    <FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="White"/>
+                    <TextBlock Text="New chat" FontSize="14" Foreground="White"/>
+                </StackPanel>
+            </Button>
+
+            <TextBlock Grid.Row="1" Text="CONVERSATIONS" FontSize="11.5" FontWeight="SemiBold"
+                       Foreground="{StaticResource TextMuted}" CharacterSpacing="120"
+                       Margin="20,4,0,4"/>
+
+            <ListView Grid.Row="2" x:Name="ThreadList" Margin="6,0,6,10"
+                      AutomationProperties.AutomationId="ThreadList"
+                      SelectionMode="Single" SelectionChanged="ThreadList_SelectionChanged"
+                      Background="Transparent">
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection>
+                        <animation:EntranceThemeTransition FromVerticalOffset="16"/>
+                        <animation:AddDeleteThemeTransition/>
+                    </TransitionCollection>
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Padding="6,7" Spacing="2"
+                                    AutomationProperties.Name="{Binding AutomationName}">
+                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                            <TextBlock Text="{Binding Subtitle}" FontSize="12"
+                                       Foreground="{StaticResource TextMuted}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <!-- Chat -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0" Margin="24,10,20,10">
+                <TextBlock x:Name="HeaderText" Text="New chat" FontSize="20" FontWeight="SemiBold"
+                           AutomationProperties.AutomationId="ChatHeaderText"
+                           Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Margin="0,0,230,0"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
+                    <ToggleButton x:Name="VoiceToggle" IsEnabled="False"
+                                  AutomationProperties.AutomationId="VoiceToggle"
+                                  Click="VoiceToggle_Click"
+                                  Background="Transparent"
+                                  Foreground="{StaticResource TextPrimary}"
+                                  CornerRadius="9"
+                                  Padding="10,7">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon x:Name="VoiceGlyph" Glyph="&#xE198;"
+                                      FontFamily="Segoe Fluent Icons" FontSize="15"/>
+                            <TextBlock x:Name="VoiceToggleText" Text="Checking voice…"
+                                       FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button x:Name="DashboardButton" Style="{StaticResource GhostIconButton}"
+                            Click="OpenDashboard_Click" ToolTipService.ToolTip="Open Career Agent dashboard">
+                        <FontIcon Glyph="&#xE80F;" FontFamily="Segoe Fluent Icons" FontSize="16"/>
+                    </Button>
+                    <Button x:Name="MoreButton" Style="{StaticResource GhostIconButton}" ToolTipService.ToolTip="More">
+                        <FontIcon Glyph="&#xE712;" FontFamily="Segoe Fluent Icons" FontSize="16"/>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem Text="Start a new chat" Click="NewChat_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Open dashboard" Click="OpenDashboard_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE80F;" FontFamily="Segoe Fluent Icons"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator/>
+                                <MenuFlyoutItem Text="Reconnect" Click="Reconnect_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- What Cara is being asked about. Visible on purpose: context the
+                 user cannot see is context that surprises them. -->
+            <Border Grid.Row="1" x:Name="FocusChip" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="FocusChip"
+                    AutomationProperties.Name="What Cara is being asked about"
+                    Margin="24,0,24,8" Padding="10,6" CornerRadius="9"
+                    HorizontalAlignment="Left"
+                    Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
+                    BorderThickness="1">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE71B;" FontFamily="Segoe Fluent Icons" FontSize="12"
+                              Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Asking about" FontSize="11" Foreground="{StaticResource TextMuted}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="FocusChipText" FontSize="12" MaxWidth="320"
+                               AutomationProperties.AutomationId="FocusChipText"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                    <Button x:Name="ClearFocusButton" Style="{StaticResource GhostIconButton}"
+                            AutomationProperties.AutomationId="ClearFocusButton"
+                            AutomationProperties.Name="Stop asking about this"
+                            Padding="4" Click="ClearFocus_Click"
+                            ToolTipService.ToolTip="Stop asking about this">
+                        <FontIcon Glyph="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="11"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Career-specific shortcuts. They are ordinary user messages,
+                 so they pass through the same planner and grounding checks. -->
+            <ScrollViewer Grid.Row="2" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled" Margin="24,0,24,8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="StrongestMatchesPrompt" Content="Strongest matches" Tag="Show me my strongest job matches."
+                            AutomationProperties.AutomationId="QuickPromptStrongestMatches"
+                            Click="QuickPrompt_Click" Style="{StaticResource AccentPillButton}"/>
+                    <Button x:Name="RemoteRolesPrompt" Content="Remote roles" Tag="Show me the best remote jobs that match my preferences."
+                            AutomationProperties.AutomationId="QuickPromptRemoteRoles"
+                            Click="QuickPrompt_Click" Style="{StaticResource AccentPillButton}"/>
+                    <Button x:Name="ApplicationPipelinePrompt" Content="Application pipeline" Tag="Show me my current application pipeline."
+                            AutomationProperties.AutomationId="QuickPromptApplicationPipeline"
+                            Click="QuickPrompt_Click" Style="{StaticResource AccentPillButton}"/>
+                    <Button x:Name="EvidenceGapsPrompt" Content="Biggest evidence gaps" Tag="What skills are costing me the most otherwise-good opportunities?"
+                            AutomationProperties.AutomationId="QuickPromptEvidenceGaps"
+                            Click="QuickPrompt_Click" Style="{StaticResource AccentPillButton}"/>
+                    <Button x:Name="PreferencesPrompt" Content="Preferences" Tag="What are my current job preferences?"
+                            AutomationProperties.AutomationId="QuickPromptPreferences"
+                            Click="QuickPrompt_Click" Style="{StaticResource AccentPillButton}"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Messages (centered reading column) -->
+            <ListView Grid.Row="3" x:Name="MessagesList" SelectionMode="None" Background="Transparent"
+                      AutomationProperties.AutomationId="MessagesList"
+                      AutomationProperties.Name="Conversation"
+                      ContainerContentChanging="MessagesList_ContainerContentChanging"
+                      Padding="0,4,0,8" ScrollViewer.HorizontalScrollMode="Disabled"
+                      HorizontalAlignment="Stretch">
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection>
+                        <animation:AddDeleteThemeTransition/>
+                        <animation:EntranceThemeTransition FromVerticalOffset="28"/>
+                    </TransitionCollection>
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="MinHeight" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <!-- The message text is exposed to assistive technology and to
+                             UI automation exactly once. Naming the wrappers as well made
+                             a screen reader read every reply three times, and left no
+                             single element that automation could address for a reply. -->
+                        <Grid Padding="24,5" HorizontalAlignment="Stretch"
+                              AutomationProperties.AccessibilityView="Raw">
+                            <Grid MaxWidth="760" HorizontalAlignment="Stretch"
+                                  AutomationProperties.AccessibilityView="Raw">
+                                <Border MaxWidth="640" Padding="15,11" CornerRadius="16"
+                                        AutomationProperties.AccessibilityView="Raw"
+                                        HorizontalAlignment="{Binding IsUser, Converter={StaticResource AlignConv}}"
+                                        Background="{Binding IsUser, Converter={StaticResource BubbleConv}}"
+                                        BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                    <!-- Rendered markdown, not raw asterisks. A RichTextBlock
+                                         keeps text selection, and the renderer emits only runs
+                                         of text — reply content can never become a control. -->
+                                    <RichTextBlock TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                                   Foreground="{Binding IsUser, Converter={StaticResource TextConv}}"
+                                                   md:MarkdownText.Accent="{StaticResource TextMuted}"
+                                                   md:MarkdownText.Source="{Binding Text}"/>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!-- Structured jobs are the deterministic rows behind Cara's prose. -->
+            <!-- A Border is not a control, so an automation id alone gives it no
+                 element in the accessibility tree. Naming the region creates one,
+                 which is what both a screen reader and the UI tests need. -->
+            <Border Grid.Row="4" x:Name="JobResultsPanel" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="JobResultsPanel"
+                    AutomationProperties.Name="Jobs Cara just mentioned"
+                    Margin="24,4,24,8" Padding="12" CornerRadius="12"
+                    Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
+                    BorderThickness="1">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock x:Name="JobStripTitle" Text="Jobs Cara just mentioned"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock Text="click one to point Cara at it" FontSize="11.5"
+                                   VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock x:Name="TurnStatusText" FontSize="11.5"
+                                   VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextMuted}"/>
+                    </StackPanel>
+                    <!-- Selectable on purpose: picking a job here is how the user
+                         tells Cara what they are asking about, and it is the same
+                         focus mechanism the workspaces use. -->
+                    <ListView x:Name="JobResultsList" SelectionMode="Single" Background="Transparent"
+                              AutomationProperties.AutomationId="JobResultsList"
+                              AutomationProperties.Name="Jobs Cara just mentioned"
+                              SelectionChanged="JobResultsList_SelectionChanged"
+                              ContainerContentChanging="JobResultsList_ContainerContentChanging"
+                              MaxHeight="168" ScrollViewer.HorizontalScrollMode="Enabled"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.VerticalScrollMode="Disabled">
+                        <ListView.ItemsPanel>
+                            <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ListView.ItemsPanel>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <!-- The card's identity lives on its row (see
+                                     JobResultsList_ContainerContentChanging). The text inside
+                                     it is marked Raw so a job is announced once and resolves to
+                                     exactly one element, rather than to a border, a company, a
+                                     title and a detail line that all claim to be the same job. -->
+                                <Border Width="286" Margin="0,0,10,0" Padding="14,12" CornerRadius="10"
+                                        AutomationProperties.AccessibilityView="Raw"
+                                        Background="{StaticResource Card}">
+                                    <StackPanel Spacing="6" AutomationProperties.AccessibilityView="Raw">
+                                        <TextBlock Text="{Binding Company}" FontWeight="SemiBold" FontSize="14"
+                                                   AutomationProperties.AccessibilityView="Raw"
+                                                   TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="13"
+                                                   AutomationProperties.AccessibilityView="Raw"
+                                                   LineHeight="18"
+                                                   Foreground="{StaticResource TextPrimary}" MaxLines="2"/>
+                                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Margin="0,2,0,0"
+                                                   AutomationProperties.AccessibilityView="Raw"
+                                                   TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                   Foreground="{StaticResource TextMuted}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <!-- Exact pending actions are retained and re-sent on approval. -->
+            <Border Grid.Row="5" x:Name="ConfirmationPanel" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="ConfirmationPanel"
+                    AutomationProperties.Name="Pending change awaiting your approval"
+                    Margin="24,2,24,8" Padding="12" CornerRadius="12"
+                    Background="#3A3022" BorderBrush="#7AD1A54B" BorderThickness="1">
+                <!-- Two columns rather than a fixed right margin: the panel has to
+                     stay readable when Cara is docked beside a workspace. -->
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" x:Name="ConfirmationText" Text="Save this change?" TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="ConfirmationText"
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource TextPrimary}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Name="DeclineChangeButton" Content="No, leave it" Click="DeclineChange_Click"
+                                AutomationProperties.AutomationId="DeclineChangeButton"/>
+                        <Button x:Name="ConfirmChangeButton" Content="Yes, save it" Click="ConfirmChange_Click"
+                                AutomationProperties.AutomationId="ConfirmChangeButton"
+                                Style="{StaticResource AccentPillButton}"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Input -->
+            <Grid Grid.Row="6" Margin="24,10,24,18">
+                <Grid MaxWidth="820" HorizontalAlignment="Stretch">
+                    <Border Background="{StaticResource Panel}" CornerRadius="14"
+                            BorderBrush="{StaticResource Hairline}" BorderThickness="1" Padding="8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" x:Name="InputBox" BorderThickness="0" Background="Transparent"
+                                     AutomationProperties.AutomationId="ChatInput"
+                                     FontSize="15" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="150"
+                                     PlaceholderText="Ask Cara about jobs, evidence, preferences, or your application pipeline…"
+                                     VerticalContentAlignment="Center" Margin="6,0">
+                                <TextBox.Resources>
+                                    <!-- Kill the default (green) focus underline + focus fill -->
+                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                                </TextBox.Resources>
+                            </TextBox>
+                            <Button Grid.Column="1" x:Name="SendButton" Click="Send_Click"
+                                    AutomationProperties.AutomationId="SendButton"
+                                    AutomationProperties.Name="Send"
+                                    Style="{StaticResource AccentPillButton}" Margin="8,0,0,0" Padding="14,10">
+                                <StackPanel Orientation="Horizontal" Spacing="8"
+                                            AutomationProperties.AccessibilityView="Raw">
+                                    <TextBlock Text="Send" FontSize="14" Foreground="White"/>
+                                    <FontIcon Glyph="&#xE724;" FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="White"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

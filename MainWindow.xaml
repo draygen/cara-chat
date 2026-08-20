@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="CaraChat.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CaraChat"
+    xmlns:views="using:CaraChat.Views"
+    xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
+    xmlns:animation="using:Microsoft.UI.Xaml.Media.Animation"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="mc">
+
+    <!-- The application shell: navigation, the active workspace, and Cara.
+         Chat is not a workspace that competes with the others — it is the same
+         panel, given the whole window when Chat is selected and docked beside a
+         workspace otherwise. One conversation, one voice pipeline, one set of
+         automation ids, whichever way the shell is arranged. -->
+
+    <Grid x:Name="RootGrid" AutomationProperties.AutomationId="CaraRoot">
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0.35,1">
+                <GradientStop Color="#171A21" Offset="0"/>
+                <GradientStop Color="#20262F" Offset="1"/>
+            </LinearGradientBrush>
+        </Grid.Background>
+
+        <Grid x:Name="ContentRoot" Opacity="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Draggable title bar strip -->
+            <Grid x:Name="TitleBarStrip" Grid.Row="0" Background="Transparent">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" Spacing="8">
+                    <FontIcon Glyph="&#xE8BD;" FontFamily="Segoe Fluent Icons" FontSize="13"
+                              Foreground="{StaticResource Accent}"/>
+                    <TextBlock Text="CARA · CAREER AGENT" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextMuted}" CharacterSpacing="80"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="NavColumn" Width="Auto"/>
+                    <ColumnDefinition x:Name="WorkspaceColumn" Width="*"/>
+                    <ColumnDefinition x:Name="SplitterColumn" Width="Auto"/>
+                    <ColumnDefinition x:Name="CaraColumn" Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- ── navigation ────────────────────────────────────────────── -->
+                <Grid Grid.Column="0" Width="216" Background="{StaticResource Sidebar}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Cara identity -->
+                    <Border Grid.Row="0" Height="96" Margin="10,8,10,10" CornerRadius="14"
+                            BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#536EB6" Offset="0"/>
+                                <GradientStop Color="#293A66" Offset="0.58"/>
+                                <GradientStop Color="#1A202B" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <FontIcon Glyph="&#xE821;" FontFamily="Segoe Fluent Icons" FontSize="30"
+                                      Foreground="#55FFFFFF" HorizontalAlignment="Right"
+                                      VerticalAlignment="Top" Margin="0,12,14,0"/>
+                            <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,12" Spacing="2">
+                                <TextBlock Text="CARA" FontSize="20" FontWeight="Bold" Foreground="White"
+                                           CharacterSpacing="90"/>
+                                <TextBlock Text="career agent" FontSize="12.5" Foreground="#D6DAE2"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <ListView Grid.Row="1" x:Name="NavRail" Margin="6,0,6,8"
+                              AutomationProperties.AutomationId="NavRail"
+                              AutomationProperties.Name="Workspaces"
+                              SelectionMode="Single" Background="Transparent"
+                              SelectionChanged="NavRail_SelectionChanged"
+                              ContainerContentChanging="NavRail_ContainerContentChanging">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="MinHeight" Value="0"/>
+                                <Setter Property="Margin" Value="0,1"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Padding="10,9" ColumnSpacing="11"
+                                      AutomationProperties.AutomationId="{Binding AutomationId}"
+                                      AutomationProperties.Name="{Binding AutomationName}"
+                                      ToolTipService.ToolTip="{Binding Hint}"
+                                      Opacity="{Binding LabelOpacity}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                              FontSize="15" VerticalAlignment="Center"
+                                              Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14.5"
+                                               VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextPrimary}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <Button Grid.Row="2" x:Name="DockToggleButton" Margin="10,0,10,12"
+                            AutomationProperties.AutomationId="DockToggleButton"
+                            HorizontalAlignment="Stretch" Click="DockToggle_Click"
+                            Style="{StaticResource GhostIconButton}"
+                            ToolTipService.ToolTip="Show or hide Cara (Ctrl+/)">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <FontIcon x:Name="DockToggleGlyph" Glyph="&#xE8A0;"
+                                      FontFamily="Segoe Fluent Icons" FontSize="14"/>
+                            <TextBlock x:Name="DockToggleText" Text="Hide Cara" FontSize="12.5"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- ── the active workspace ───────────────────────────────────── -->
+                <Grid Grid.Column="1" x:Name="WorkspaceHost"
+                      AutomationProperties.AutomationId="WorkspaceHost"
+                      AutomationProperties.Name="Workspace">
+                    <ContentControl x:Name="WorkspaceContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <StackPanel x:Name="WorkspacePlaceholder" VerticalAlignment="Center"
+                                HorizontalAlignment="Center" MaxWidth="460" Spacing="10"
+                                AutomationProperties.AutomationId="WorkspacePlaceholder"
+                                AutomationProperties.Name="Workspace not built yet">
+                        <FontIcon x:Name="PlaceholderGlyph" Glyph="&#xE71D;"
+                                  FontFamily="Segoe Fluent Icons" FontSize="28"
+                                  Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock x:Name="PlaceholderTitle" Text="" FontSize="17" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   AutomationProperties.AutomationId="WorkspacePlaceholderTitle"
+                                   Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock x:Name="PlaceholderBody" Text="" FontSize="13" TextWrapping="Wrap"
+                                   TextAlignment="Center" Foreground="{StaticResource TextMuted}"/>
+                    </StackPanel>
+                </Grid>
+
+
+                <!-- ── resizer ────────────────────────────────────────────────── -->
+                <!-- WinUI 3 has no GridSplitter of its own (it lives in the
+                     Community Toolkit), and a Thumb does the whole job in a few
+                     lines without adding a package to the publish the automation
+                     harness depends on. -->
+                <primitives:Thumb Grid.Column="2" x:Name="DockSplitter" Width="6"
+                                  AutomationProperties.AutomationId="DockSplitter"
+                                  AutomationProperties.Name="Resize the Cara panel"
+                                  Visibility="Collapsed"
+                                  DragDelta="DockSplitter_DragDelta">
+                    <primitives:Thumb.Template>
+                        <ControlTemplate TargetType="primitives:Thumb">
+                            <Border Background="Transparent">
+                                <Rectangle Width="1" Fill="{StaticResource Hairline}"
+                                           HorizontalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </primitives:Thumb.Template>
+                </primitives:Thumb>
+
+                <!-- ── Cara ───────────────────────────────────────────────────── -->
+                <views:CaraPanel Grid.Column="3" x:Name="Cara"/>
+            </Grid>
+
+            <!-- ── status ─────────────────────────────────────────────────────── -->
+            <Border Grid.Row="2" Background="{StaticResource Sidebar}"
+                    BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0"
+                    Padding="16,6">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7"
+                                VerticalAlignment="Center">
+                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#C0B7BE"/>
+                        <TextBlock x:Name="StatusText" Text="connecting…" FontSize="12.5"
+                                   AutomationProperties.AutomationId="BackendStatusText"
+                                   Foreground="#D6DAE2"/>
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="1" x:Name="ModelText" Text="checking model…" FontSize="12"
+                               VerticalAlignment="Center" MaxWidth="320"
+                               AutomationProperties.AutomationId="ModelStatusText"
+                               Foreground="#B9C0CC" TextTrimming="CharacterEllipsis"/>
+
+                    <TextBlock Grid.Column="2" x:Name="PipelineText" Text="checking career data…" FontSize="12"
+                               VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="CareerDataText"
+                               Foreground="#B9C0CC" TextTrimming="CharacterEllipsis"/>
+
+                    <TextBlock Grid.Column="3" x:Name="TextScaleText" Text="text 100%" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,4,0"
+                               AutomationProperties.AutomationId="TextScaleText"
+                               ToolTipService.ToolTip="Ctrl+= larger, Ctrl+- smaller, Ctrl+0 reset"
+                               Foreground="#B9C0CC"/>
+
+                    <Button Grid.Column="4" x:Name="ReconnectButton" Click="Reconnect_Click"
+                            AutomationProperties.AutomationId="ReconnectButton"
+                            AutomationProperties.Name="Reconnect to Career Agent"
+                            Style="{StaticResource GhostIconButton}" Padding="6"
+                            ToolTipService.ToolTip="Reconnect to Career Agent">
+                        <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,42 @@
+# Build output
+bin/
+obj/
+tests/TestResults/
+tests/.tmp/
+artifacts/
+
+# Visual Studio / Rider local state
+.vs/
+.idea/
+*.user
+*.suo
+
+# Machine-local / agent configs
+.agents/
+Properties/PublishProfiles/
+
+# Environment & Secrets
+.env
+.env.*
+*credential*.json
+*token*.json
+*.pem
+*.key
+
+# Database & SQLite
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs & Cache
+logs/
+*.log
+cache/
+
+# Model artifacts
+*.bin
+*.pt
+*.onnx
+*.safetensors

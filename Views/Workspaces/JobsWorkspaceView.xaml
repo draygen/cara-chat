@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="CaraChat.Views.Workspaces.JobsWorkspaceView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CaraChat"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="mc">
+
+    <Grid x:Name="JobsRoot" AutomationProperties.AutomationId="JobsWorkspaceRoot" Padding="16,12,16,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top Filter Bar -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="StrongestFilterButton" Content="Strongest Matches"
+                        AutomationProperties.AutomationId="FilterStrongestMatches"
+                        Click="StrongestFilter_Click" Style="{StaticResource AccentPillButton}"/>
+                <Button x:Name="RemoteFilterButton" Content="Remote Roles"
+                        AutomationProperties.AutomationId="FilterRemoteRoles"
+                        Click="RemoteFilter_Click"/>
+                <Button x:Name="AllJobsFilterButton" Content="All Jobs"
+                        AutomationProperties.AutomationId="FilterAllJobs"
+                        Click="AllJobsFilter_Click"/>
+                <ProgressRing x:Name="LoadingRing" Width="20" Height="20" IsActive="False"
+                              Visibility="Collapsed" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </StackPanel>
+
+            <TextBlock x:Name="JobCountText" Text="0 jobs" FontSize="13" Foreground="{StaticResource TextMuted}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                       AutomationProperties.AutomationId="WorkspaceJobCountText"/>
+        </Grid>
+
+        <!-- Master-Detail Split Grid -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Job List Panel (Left) -->
+            <Border Grid.Column="0" Background="{StaticResource Sidebar}" CornerRadius="12"
+                    BorderBrush="{StaticResource Hairline}" BorderThickness="1" Margin="0,0,12,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Padding="12,10" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                        <TextBlock Text="JOB INVENTORY" FontSize="11.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMuted}" CharacterSpacing="100"/>
+                    </Border>
+
+                    <ListView Grid.Row="1" x:Name="WorkspaceJobList" SelectionMode="Single"
+                              AutomationProperties.AutomationId="WorkspaceJobList"
+                              AutomationProperties.Name="Jobs Inventory"
+                              SelectionChanged="WorkspaceJobList_SelectionChanged"
+                              ContainerContentChanging="WorkspaceJobList_ContainerContentChanging"
+                              Background="Transparent">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="4,2"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="12,10" CornerRadius="8" Background="{StaticResource Card}"
+                                        AutomationProperties.AccessibilityView="Raw">
+                                    <StackPanel Spacing="4" AutomationProperties.AccessibilityView="Raw">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Company}" FontWeight="Bold" FontSize="13.5"
+                                                       Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                            <Border Grid.Column="1" Background="#2B384E" CornerRadius="6" Padding="6,2">
+                                                <TextBlock Text="{Binding Detail}" FontSize="10.5" FontWeight="SemiBold" Foreground="#8CB4FF"/>
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource TextPrimary}"
+                                                   TextWrapping="Wrap" MaxLines="2"/>
+                                        <TextBlock Text="{Binding Location}" FontSize="11.5" Foreground="{StaticResource TextMuted}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+
+            <!-- Job Detail Panel (Right) -->
+            <Border Grid.Column="1" Background="{StaticResource Sidebar}" CornerRadius="12"
+                    BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                <Grid x:Name="DetailContainer" AutomationProperties.AutomationId="JobDetailPanel">
+                    <!-- Placeholder when no job selected -->
+                    <StackPanel x:Name="NoSelectionPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+                        <FontIcon Glyph="&#xE71D;" FontFamily="Segoe Fluent Icons" FontSize="36" Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock Text="Select a job to view details" FontSize="15" Foreground="{StaticResource TextMuted}"/>
+                    </StackPanel>
+
+                    <!-- Job Detail Content -->
+                    <ScrollViewer x:Name="DetailScrollViewer" Visibility="Collapsed" Padding="20">
+                        <StackPanel Spacing="16">
+                            <!-- Job Header -->
+                            <Grid>
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="DetailCompanyText" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"
+                                               AutomationProperties.AutomationId="DetailCompanyText"/>
+                                    <TextBlock x:Name="DetailTitleText" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"
+                                               TextWrapping="Wrap" AutomationProperties.AutomationId="DetailTitleText"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                                        <TextBlock x:Name="DetailLocationText" FontSize="13" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBlock x:Name="DetailCompensationText" FontSize="13" FontWeight="SemiBold" Foreground="#8CB4FF"/>
+                                        <TextBlock x:Name="DetailSeniorityText" FontSize="13" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBlock x:Name="DetailApplicationText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"
+                                                   AutomationProperties.AutomationId="JobApplicationStatus"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="8">
+                                    <Button x:Name="MarkInterestedButton" Content="Mark Interested" Click="MarkInterested_Click"
+                                            AutomationProperties.AutomationId="MarkInterestedButton"/>
+                                    <!-- Apply opens the employer's own page and records the
+                                         intention. It does not claim an application was made;
+                                         the employer's confirmation email does that. -->
+                                    <Button x:Name="ApplyButton" Content="Apply" Click="Apply_Click"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="ApplyButton"/>
+                                    <Button x:Name="MarkAppliedButton" Content="I applied to this" Click="MarkApplied_Click"
+                                            AutomationProperties.AutomationId="MarkAppliedButton"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <InfoBar x:Name="ActionResultBar" IsOpen="False" IsClosable="True"
+                                     AutomationProperties.AutomationId="JobActionResultBar"/>
+
+                            <MenuFlyoutSeparator/>
+
+                            <!-- Match & Score Summary -->
+                            <Border Background="{StaticResource Card}" CornerRadius="10" Padding="14">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="MATCH BREAKDOWN" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" CharacterSpacing="100"/>
+                                    <Grid ColumnSpacing="16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="DetailScoreText" FontSize="28" FontWeight="Bold" Foreground="#8CB4FF"
+                                                       AutomationProperties.AutomationId="DetailScoreText"/>
+                                            <TextBlock x:Name="DetailBandText" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock x:Name="DetailStateText" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock x:Name="DetailSourceText" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Required Skills -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Required Requirements" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <ItemsControl x:Name="RequiredSkillsItems">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#263345" CornerRadius="6" Padding="8,4" Margin="0,2,6,4" HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding}" FontSize="12" Foreground="#D6DAE2"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <!-- Posting Excerpt -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Posting Overview" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                <Border Background="{StaticResource Card}" CornerRadius="8" Padding="12">
+                                    <TextBlock x:Name="DetailExcerptText" FontSize="12.5" Foreground="{StaticResource TextMuted}"
+                                               TextWrapping="Wrap" MaxHeight="300"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

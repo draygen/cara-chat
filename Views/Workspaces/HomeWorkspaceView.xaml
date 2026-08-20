@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="CaraChat.Views.Workspaces.HomeWorkspaceView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CaraChat"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="mc">
+
+    <ScrollViewer AutomationProperties.AutomationId="HomeWorkspaceRoot"
+                  Padding="20,16,20,20" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16" MaxWidth="1400">
+
+            <!-- Header: who is running, and when it last looked -->
+            <Grid>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="GreetingText" FontSize="24" FontWeight="Bold"
+                               Foreground="{StaticResource TextPrimary}"
+                               AutomationProperties.AutomationId="HomeGreetingText"/>
+                    <TextBlock x:Name="GreetingCaption" Style="{StaticResource StatCaption}"
+                               AutomationProperties.AutomationId="HomeGreetingCaption"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8"
+                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <ProgressRing x:Name="HomeLoadingRing" Width="18" Height="18"
+                                  IsActive="False" Visibility="Collapsed"
+                                  VerticalAlignment="Center"/>
+                    <Button x:Name="RefreshButton" Click="Refresh_Click"
+                            AutomationProperties.AutomationId="HomeRefreshButton"
+                            AutomationProperties.Name="Refresh the board">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="13"/>
+                            <TextBlock Text="Refresh"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <InfoBar x:Name="HomeMessageBar" IsOpen="False" IsClosable="True"
+                     AutomationProperties.AutomationId="HomeMessageBar"/>
+
+            <!-- The board: five real numbers, each one clickable -->
+            <ItemsControl x:Name="StatTiles" AutomationProperties.AutomationId="HomeStatTiles">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <local:WrapPanel HorizontalSpacing="12" VerticalSpacing="12"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource SurfaceCard}" Width="210" Height="128">
+                            <StackPanel Spacing="6"
+                                        AutomationProperties.Name="{Binding AutomationName}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                              FontSize="13" Foreground="{StaticResource AccentText}"/>
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource SectionLabel}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Value}" Style="{StaticResource StatValue}"/>
+                                <TextBlock Text="{Binding Caption}" Style="{StaticResource StatCaption}"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Two columns: what to look at next, and what Cara is doing -->
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*"/>
+                    <ColumnDefinition Width="2*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Top picks -->
+                <Border Grid.Column="0" Style="{StaticResource SurfaceCard}">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <TextBlock Text="TOP PICKS RIGHT NOW" Style="{StaticResource SectionLabel}"/>
+                            <HyperlinkButton Content="Open Jobs" Click="OpenJobs_Click"
+                                             HorizontalAlignment="Right" Padding="0" FontSize="12"
+                                             AutomationProperties.AutomationId="HomeOpenJobsLink"/>
+                        </Grid>
+
+                        <ItemsControl x:Name="TopPicks"
+                                      AutomationProperties.AutomationId="HomeTopPicks">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Card}" CornerRadius="10"
+                                            Padding="14,11" Margin="0,0,0,8">
+                                        <Grid ColumnSpacing="12"
+                                              AutomationProperties.Name="{Binding AutomationName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="52"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding ScoreText}"
+                                                       FontSize="18" FontWeight="Bold"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{StaticResource AccentText}"/>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="{Binding Company}" FontWeight="SemiBold"
+                                                           FontSize="13.5"
+                                                           Foreground="{StaticResource TextPrimary}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Title}" FontSize="12.5"
+                                                           Foreground="{StaticResource TextPrimary}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Detail}" FontSize="11.5"
+                                                           Foreground="{StaticResource TextMuted}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock x:Name="TopPicksEmpty" Style="{StaticResource StatCaption}"
+                                   Visibility="Collapsed"
+                                   Text="Nothing scored yet. Run a scan and Cara will fill this in."/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="1" Spacing="14">
+
+                    <!-- Ask Cara about what is on screen, without typing it out -->
+                    <Border Style="{StaticResource SurfaceCard}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="ASK CARA" Style="{StaticResource SectionLabel}"/>
+                            <TextBlock Style="{StaticResource StatCaption}"
+                                       Text="One click sends it to Cara in the dock, phrased the way you would say it."/>
+                            <ItemsControl x:Name="AskChips">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding}" Tag="{Binding}"
+                                                Click="AskChip_Click" FontSize="12"
+                                                CornerRadius="16" Padding="12,7"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Background work -->
+                    <Border Style="{StaticResource SurfaceCard}">
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <TextBlock Text="WORKING IN THE BACKGROUND"
+                                           Style="{StaticResource SectionLabel}"/>
+                                <HyperlinkButton Content="Sources" Click="OpenSources_Click"
+                                                 HorizontalAlignment="Right" Padding="0" FontSize="12"
+                                                 AutomationProperties.AutomationId="HomeOpenSourcesLink"/>
+                            </Grid>
+                            <ItemsControl x:Name="WorkerTasks"
+                                          AutomationProperties.AutomationId="HomeWorkerTasks">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,7" ColumnSpacing="10"
+                                              AutomationProperties.Name="{Binding AutomationName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="1">
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="12.5"
+                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="{Binding StatusText}" FontSize="11"
+                                                           Foreground="{StaticResource TextMuted}"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Cadence}"
+                                                       FontSize="11" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource TextMuted}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="WorkerEmpty" Style="{StaticResource StatCaption}"
+                                       Visibility="Collapsed"
+                                       Text="The background worker is not running."/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- What is missing from the evidence -->
+                    <Border Style="{StaticResource SurfaceCard}">
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <TextBlock Text="WHAT IS HOLDING SCORES DOWN"
+                                           Style="{StaticResource SectionLabel}"/>
+                                <HyperlinkButton Content="Evidence" Click="OpenEvidence_Click"
+                                                 HorizontalAlignment="Right" Padding="0" FontSize="12"
+                                                 AutomationProperties.AutomationId="HomeOpenEvidenceLink"/>
+                            </Grid>
+                            <ItemsControl x:Name="TopGaps"
+                                          AutomationProperties.AutomationId="HomeTopGaps">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,7" ColumnSpacing="10"
+                                              AutomationProperties.Name="{Binding AutomationName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Requirement}"
+                                                       FontSize="12.5" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{StaticResource TextPrimary}"/>
+                                            <Border Grid.Column="1" Background="{StaticResource CardRaised}"
+                                                    CornerRadius="6" Padding="7,2">
+                                                <TextBlock Text="{Binding AffectedJobs}" FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource AccentText}"/>
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="GapsEmpty" Style="{StaticResource StatCaption}"
+                                       Visibility="Collapsed"
+                                       Text="No recurring gaps found in the scored postings."/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

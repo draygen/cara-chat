@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="CaraChat.Views.Workspaces.PipelineWorkspaceView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CaraChat"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="mc">
+
+    <Grid x:Name="PipelineRoot" AutomationProperties.AutomationId="PipelineWorkspaceRoot" Padding="16,12,16,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="APPLICATION PIPELINE" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                <ProgressRing x:Name="LoadingRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Button Content="Refresh Pipeline" Click="Refresh_Click" HorizontalAlignment="Right"
+                    AutomationProperties.AutomationId="RefreshPipelineButton"/>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <!-- Column: Discovered -->
+                <Border Width="260" Background="{StaticResource Sidebar}" CornerRadius="10" Padding="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="DISCOVERED" FontSize="12" FontWeight="Bold" Foreground="{StaticResource TextMuted}" Margin="4,0,0,8"/>
+                        <ListView Grid.Row="1" x:Name="DiscoveredList" SelectionChanged="JobList_SelectionChanged"/>
+                    </Grid>
+                </Border>
+
+                <!-- Column: Scored -->
+                <Border Width="260" Background="{StaticResource Sidebar}" CornerRadius="10" Padding="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="SCORED" FontSize="12" FontWeight="Bold" Foreground="#8CB4FF" Margin="4,0,0,8"/>
+                        <ListView Grid.Row="1" x:Name="ScoredList" SelectionChanged="JobList_SelectionChanged"/>
+                    </Grid>
+                </Border>
+
+                <!-- Column: Applied -->
+                <Border Width="260" Background="{StaticResource Sidebar}" CornerRadius="10" Padding="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="APPLIED" FontSize="12" FontWeight="Bold" Foreground="#7AD1A5" Margin="4,0,0,8"/>
+                        <ListView Grid.Row="1" x:Name="AppliedList" SelectionChanged="JobList_SelectionChanged"/>
+                    </Grid>
+                </Border>
+
+                <!-- Column: Interviewing / Offered -->
+                <Border Width="260" Background="{StaticResource Sidebar}" CornerRadius="10" Padding="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="INTERVIEWING / OFFER" FontSize="12" FontWeight="Bold" Foreground="#D1A54B" Margin="4,0,0,8"/>
+                        <ListView Grid.Row="1" x:Name="InterviewList" SelectionChanged="JobList_SelectionChanged"/>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
